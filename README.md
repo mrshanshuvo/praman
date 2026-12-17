@@ -1,124 +1,113 @@
-# Praman Monorepo
+# Praman — Deterministic AI Resume Tailoring & Application Platform
 
-Turborepo monorepo for **Praman**, featuring Next.js (App Router), NestJS, Prisma 8 (Data Contract & Graph-based architecture), and shared Zod schemas.
+Praman (`v0.2.1`) is a `pnpm` + Turborepo monorepo for deterministic AI-assisted resume tailoring, job-description matching, outreach generation, PDF/LaTeX export, and application tracking.
 
-## Structure
+## Table of Contents
 
-```text
-praman/
-├── apps/
-│   ├── web/          — Next.js 16 (App Router) + TypeScript + Tailwind CSS + shadcn/ui
-│   └── api/          — NestJS + TypeScript + Prisma 8 RC + PostgreSQL
-├── packages/
-│   └── schemas/      — Shared Zod schemas + inferred TypeScript types (@praman/schemas)
-├── turbo.json
-├── pnpm-workspace.yaml
-└── package.json
-```
+- [Key Features](#key-features)
+- [Workspace Packages](#workspace-packages)
+- [Technology Stack](#technology-stack)
+- [Architecture](#architecture)
+- [Prerequisites](#prerequisites)
+- [Installation & Setup](#installation--setup)
+- [Environment Variables](#environment-variables)
+- [Available Scripts](#available-scripts)
+- [Testing & CI](#testing--ci)
+- [Deployment](#deployment)
 
----
+## Key Features
 
-## Prerequisites
-
-- **Node.js**: `v20.x` or `v24.x` (Tested on `v24.19.0`)
-- **pnpm**: `v10+` or `v12+` (Install globally: `npm install -g pnpm`)
-- **PostgreSQL**: `15` or newer running locally (Required by Prisma 8)
-
----
-
-## Setup Instructions
-
-### 1. Install Dependencies
-
-From the repository root:
-
-```bash
-pnpm install
-```
-
-If pnpm prompts for approved build scripts (in pnpm 12+), run:
-
-```bash
-pnpm approve-builds --all
-```
-
-### 2. Environment Variables
-
-#### `apps/api/.env`
-
-Create or verify `apps/api/.env`:
-
-```env
-DATABASE_URL="postgresql://postgres:postgres@localhost:5432/praman?schema=public"
-PORT=5000
-```
-
-#### `apps/web/.env.local`
-
-Create or verify `apps/web/.env.local`:
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000
-```
-
----
-
-### 3. Prisma 8 Database Contract & Migrations
-
-Prisma 8 uses a data contract and graph-based migration architecture:
-
-- **Data Contract Location**: `apps/api/src/prisma/contract.prisma`
-- **Emit Contract Artifacts** (`contract.json` and `contract.d.ts`):
-  ```bash
-  pnpm --filter api exec prisma contract emit
-  ```
-- **Initialize / Push to Database**:
-  ```bash
-  pnpm --filter api exec prisma db init
-  ```
-- **Check Migration Status**:
-  ```bash
-  pnpm --filter api exec prisma migration status
-  ```
-
----
-
-### 4. Running Development Servers
-
-To run all apps and packages in parallel with live reload:
-
-```bash
-pnpm turbo dev
-```
-
-Or simply:
-
-```bash
-pnpm dev
-```
-
-- **Frontend (Web)**: [http://localhost:3000](http://localhost:3000)
-- **Backend (API)**: [http://localhost:5000](http://localhost:5000)
-- **API Health Check**: [http://localhost:5000/health](http://localhost:5000/health)
-
----
-
-### 5. Build & Lint
-
-To run builds across all packages with proper dependency ordering (`^build`):
-
-```bash
-pnpm turbo build
-```
-
-To run lint across all packages:
-
-```bash
-pnpm turbo lint
-```
-
----
+- **Structured Candidate Profile & Resume Import** (`apps/api/src/modules/candidate/`): CRUD for personal info, experiences, projects, skills, education, and certifications, plus AI-assisted resume parsing/import (`POST /candidate-profile/parse-resume`, `POST /candidate-profile/import`).
+- **Deterministic AI Pipeline with SSE Streaming** (`apps/api/src/modules/pipeline/`, `apps/api/src/modules/ai/`): Versioned LLM prompts (`jd-analyzer`, `candidate-matcher`, `resume-strategy`, `resume-generator`, `cover-letter`, `recruiter-email`) with Zod schema validation (`@praman/schemas`), token/cost telemetry (`AiGenerationLog`), and real-time Server-Sent Events (`@Sse(':jobDescriptionId/stream')`).
+- **Resume Versioning, LaTeX & PDF Export** (`apps/api/src/modules/resume/`): Versioned tailored resumes, LaTeX generation (`latex.service.ts`), HTML-to-PDF rendering via `puppeteer-core` (`html-pdf.service.ts`), and Cloudflare R2 storage (`StorageService` with mock fallback when credentials are omitted).
+- **Outreach & Job Tracker Hub** (`apps/api/src/modules/outreach/`, `apps/web/src/app/(main)/jobs/`): Cover letter and recruiter email generation, Kanban job board (`JobsKanbanBoard`), milestones, notes, and dossier tracking.
 
 ## Workspace Packages
 
-- **`@praman/schemas`**: Contains Zod validation schemas (`HealthCheckSchema`) and inferred TypeScript types (`HealthCheck`). Imported in `apps/web` and `apps/api` via workspace dependency (`"@praman/schemas": "workspace:*"`).
+| Package | Path | Description |
+| --- | --- | --- |
+| `@praman/api` | [`apps/api`](apps/api/README.md) | NestJS 12 REST + SSE API, Prisma 8 RC, AI orchestration, PDF/LaTeX, R2 storage |
+| `@praman/web` | [`apps/web`](apps/web/README.md) | Next.js 16 (App Router) + React 19 + TanStack Query frontend |
+| `@praman/schemas` | `packages/schemas` | Shared Zod schemas (`candidate`, `job-description`, `match`, `outreach`, `pagination`, `resume`, `strategy`) |
+
+## Technology Stack
+
+| Layer | Technology |
+| --- | --- |
+| **Monorepo** | `pnpm@12.4.2`, Turborepo 2, Biome 2 |
+| **Backend (`apps/api`)** | NestJS 12 (ESM), TypeScript 6, Prisma 8 RC (`@prisma/orm-postgres`), PostgreSQL, `puppeteer-core`, AWS S3 SDK (Cloudflare R2), Helmet, Throttler, Terminus, Swagger |
+| **Frontend (`apps/web`)** | Next.js 16 (App Router), React 19, Tailwind CSS 4, `shadcn`, TanStack React Query 5 |
+| **Shared (`packages/schemas`)** | Zod 3, TypeScript 5 |
+| **Testing** | Vitest + Supertest (`api`, `schemas`), Playwright (`web`) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Web["@praman/web (Next.js 16)"] -- "REST + SSE" --> API["@praman/api (NestJS 12)"]
+    Schemas["@praman/schemas (Zod)"] --> Web
+    Schemas --> API
+    API --> PG[("PostgreSQL (Prisma 8 RC)")]
+    API --> LLM["OpenAI-Compatible LLM API"]
+    API --> R2["Cloudflare R2 (S3 SDK)"]
+    API --> PDF["puppeteer-core / LaTeX"]
+```
+
+## Prerequisites
+
+- **Node.js** `22+`
+- **pnpm** `12.4.2`
+- **PostgreSQL** (or **Docker & Docker Compose** via `docker-compose.yml`)
+
+## Installation & Setup
+
+```bash
+git clone <repository-url>
+cd praman
+cp .env.example .env
+pnpm install
+pnpm contract:emit
+pnpm db:update
+pnpm seed
+```
+
+## Environment Variables
+
+Defined in `.env.example`, `apps/api/.env.example`, and `apps/api/src/core/config/env.config.ts`:
+
+| Group | Variables |
+| --- | --- |
+| **Server & Web** | `NODE_ENV`, `PORT`, `FRONTEND_URL`, `NEXT_PUBLIC_API_URL` |
+| **Database & Seed** | `DATABASE_URL`, `SEED_DEFAULT_PASSWORD` (and `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` in Docker) |
+| **JWT Auth** | `JWT_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_SECRET`, `JWT_REFRESH_EXPIRES_IN` |
+| **AI / LLM** | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `AI_MODELS` (also accepts `AI_API_KEY`, `AI_MODEL`) |
+| **Cloudflare R2** | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME` |
+
+## Available Scripts
+
+Run from the repository root:
+
+| Script | Description |
+| --- | --- |
+| `pnpm dev` | Start development servers via Turborepo |
+| `pnpm build` | Build all packages and apps |
+| `pnpm lint` / `pnpm lint:fix` | Run Biome / `oxlint` checks |
+| `pnpm format` / `pnpm format:check` | Format or check formatting with Biome |
+| `pnpm check` | Run lint, format, and type checks |
+| `pnpm test` | Run Vitest unit/golden suites |
+| `pnpm test:e2e` | Run E2E test suites |
+| `pnpm contract:emit` | Emit Prisma 8 contract (`apps/api/src/core/database/contract.prisma`) |
+| `pnpm db:update` | Push/update database schema from Prisma contract |
+| `pnpm seed` | Seed initial database records |
+
+## Testing & CI
+
+- API unit & golden prompt tests: `pnpm --filter @praman/api test`
+- API E2E tests: `pnpm --filter @praman/api test:e2e`
+- Web Playwright E2E tests: `pnpm --filter @praman/web test:e2e`
+- GitHub Actions (`.github/workflows/ci.yml`) runs checks, builds, and tests on pushes and pull requests.
+
+## Deployment
+
+- `render.yaml`: Render deployment specification for the API.
+- `docker-compose.yml`: Local containerized Postgres + API stack.
