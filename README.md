@@ -2,6 +2,9 @@
 
 Praman (`v0.2.1`) is a `pnpm` + Turborepo monorepo for deterministic AI-assisted resume tailoring, job-description matching, outreach generation, PDF/LaTeX export, and application tracking.
 
+- **Live Demo:** https://pramanito.vercel.app
+- **Ownership:** Independent full-stack project by [Shahid Hasan Shovu](https://github.com/mrshanshuvo).
+
 ## Table of Contents
 
 - [Key Features](#key-features)
@@ -105,6 +108,7 @@ Run from the repository root:
 - API unit & golden prompt tests: `pnpm --filter @praman/api test`
 - API E2E tests: `pnpm --filter @praman/api test:e2e`
 - Web Playwright E2E tests: `pnpm --filter @praman/web test:e2e`
+- **31 test files** across API, shared schemas, and web E2E suites.
 - GitHub Actions (`.github/workflows/ci.yml`) runs checks, builds, and tests on pushes and pull requests.
 
 ## Deployment
